@@ -9,7 +9,7 @@ O projeto cobre afirmações com ou sem números e fontes de diferentes tipos, c
 | Etapa | Responsabilidade | Estado |
 |---|---|---|
 | Extrator | Separa afirmações checáveis e registra a fonte e o trecho exatos da notícia. | Implementado |
-| Agente de fontes | Procura o documento ou página original associado a cada afirmação. | Contrato e integração preparados; busca real pendente |
+| Agente de fontes | Procura o documento ou página original associado a cada afirmação. | Primeira versão implementada; busca na web pela Tavily |
 | Verificador | Compara a afirmação com a fonte original, considera período e contexto e registra as evidências. | Planejado |
 | Apresentação | Mostra conclusão, justificativa e fontes para revisão antes de compartilhar o resultado. | Planejada |
 
@@ -52,6 +52,39 @@ python3 -m investigai --file examples/noticia_demo.txt --no-save
 
 O comando imprime somente a extração. Sem `--no-save`, o resultado é guardado em `data/investigai.sqlite3`; `--db caminho.sqlite3` escolhe outra base. Também é possível enviar o texto pela entrada padrão. Em Python, use `investigai.extract_claims(texto)` para obter o dicionário serializável em JSON.
 
+## Buscar as fontes originais
+
+```sh
+python3 -m investigai --file examples/noticia_demo.txt --buscar-fontes
+```
+
+O [agente de fontes](investigai/agents/source_researcher.py) abre a URL citada, busca na web, lê as páginas com
+proteções contra endereços internos e pergunta ao modelo se cada uma é o documento da fonte. O status é decidido
+em código: `ENCONTRADA` exige domínio oficial (lista de sufixos em rascunho), identificação da fonte e um trecho
+que exista literalmente na página. Nada disso é veredito sobre a afirmação.
+
+Para leis, só vale como original a página com o texto dos artigos, e a busca começa pelos sites que publicam
+legislação. Para as demais fontes, o nome precisa aparecer na página.
+
+A busca usa a [Tavily](https://docs.tavily.com/documentation/keyless). Sem `TAVILY_API_KEY` ela funciona com um
+limite baixo (responde HTTP 429 quando estoura); para avaliar ou demonstrar, use uma chave no `.env`.
+O agente envia à OpenAI e à Tavily a afirmação, o nome da fonte e o trecho da notícia.
+
+Resultados de 13/12/2026 (`gpt-4o-mini`, web real, gabarito ainda não revisado pelo grupo):
+
+| Conjunto | Status correto | `ENCONTRADA` indevida | Referência é o documento original |
+|---|---|---|---|
+| `dev` (9 casos, usados para ajustar; 2 rodadas iguais) | 7/9 | 0 | 3 de 3 |
+| `holdout` (7 casos, 1 rodada, escritos antes dos ajustes) | 3/7 | 0 | 1 de 1 |
+
+Depois dessas rodadas, `un.org`, `unicef.org` e `who.int` entraram na lista, e o caso `src-h3` (Declaração dos
+Direitos Humanos) passou de `holdout` para `dev`. Nova rodada de `dev` (10 casos): 8/10, nenhuma `ENCONTRADA`
+indevida, 4 de 4 referências certas. O `holdout` restante (6 casos) não foi repetido.
+
+Limites conhecidos: não lê PDF nem páginas montadas por JavaScript; Planalto e IBGE recusam o acesso do agente;
+dos organismos internacionais, só ONU, UNICEF e OMS contam como oficiais; uma página inconclusiva ou oficial sem relação
+pode impedir o `NAO_ENCONTRADA`.
+
 ## Arquitetura e dados
 
 Os [contratos](investigai/contracts.py) definem a saída tipada do extrator (`ExtractionBatch`) e a entrada e saída do agente de fontes (`SourceResearchRequest` e `SourceResearchResult`). O [adaptador OpenAI](investigai/agents/openai_extractor.py) usa JSON Schema estrito para a extração. O código valida que fonte, afirmação e trecho aparecem literalmente no texto antes de entregar o JSON.
@@ -64,13 +97,14 @@ A [base SQLite](investigai/database.py) guarda notícias, fontes citadas, afirma
 python3 -m unittest discover -s tests -v
 python3 -m evals.run --validate
 python3 -m evals.run --split dev --limit 3
+python3 -m evals.run_sources   # agente de fontes, web real (--split holdout para a medição final)
 ```
 
 Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.md) contém 40 notícias sintéticas: 10 para desenvolvimento e 30 reservadas. Seu gabarito mede apenas a extração de fonte e afirmação, não a veracidade. O último comando faz chamadas à API; reserve o split `holdout` para a avaliação final, depois de fixar as regras e o prompt.
 
 ## Trabalho restante
 
-- Implementar a busca e recuperação das fontes originais.
+- Melhorar o agente de fontes: exigir o documento original, ler PDF, revisar a lista de domínios e o gabarito de `evals/source_cases.jsonl`.
 - Definir o contrato e as regras do agente verificador, incluindo tratamento de contexto e evidências insuficientes.
 - Integrar a apresentação dos resultados e a revisão humana.
 - Avaliar o fluxo completo com notícias reais e gabaritos revisados pelo grupo.
