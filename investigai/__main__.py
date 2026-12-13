@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .agents.single_researcher import SingleSourceAgent
 from .agents.source_researcher import SourceAgent
 from .database import DEFAULT_DB, list_sources, save_extraction
 from .extractor import claims_json, extract
@@ -19,6 +20,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-save", action="store_true", help="Não grava a extração na base.")
     parser.add_argument("--buscar-fontes", action="store_true",
                         help="Depois de extrair, procura o documento original de cada fonte na web.")
+    parser.add_argument("--arquitetura", choices=["workflow", "unico"], default="workflow",
+                        help="Como o agente de fontes decide os passos (com --buscar-fontes).")
     args = parser.parse_args(argv)
 
     try:
@@ -27,7 +30,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             text = args.file.read_text(encoding="utf-8") if args.file else sys.stdin.read()
             if args.buscar_fontes:
-                result = process_news(text, source_agent=SourceAgent(), db_path=args.db,
+                agent = SingleSourceAgent() if args.arquitetura == "unico" else SourceAgent()
+                result = process_news(text, source_agent=agent, db_path=args.db,
                                       persist=not args.no_save)
             else:
                 extraction = extract(text)

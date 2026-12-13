@@ -70,7 +70,6 @@ A busca usa a [Tavily](https://docs.tavily.com/documentation/keyless). Sem `TAVI
 limite baixo (responde HTTP 429 quando estoura); para avaliar ou demonstrar, use uma chave no `.env`.
 O agente envia à OpenAI e à Tavily a afirmação, o nome da fonte e o trecho da notícia.
 
-Resultados de 13/12/2026 (`gpt-4o-mini`, web real, gabarito ainda não revisado pelo grupo):
 
 | Conjunto | Status correto | `ENCONTRADA` indevida | Referência é o documento original |
 |---|---|---|---|
@@ -85,6 +84,42 @@ Limites conhecidos: não lê PDF nem páginas montadas por JavaScript; Planalto 
 dos organismos internacionais, só ONU, UNICEF e OMS contam como oficiais; uma página inconclusiva ou oficial sem relação
 pode impedir o `NAO_ENCONTRADA`.
 
+### Agente único
+
+```sh
+python3 -m investigai --file examples/noticia_demo.txt --buscar-fontes --arquitetura unico
+```
+
+No [workflow](investigai/agents/source_researcher.py), que continua sendo o padrão, a ordem dos passos é fixa.
+No [agente único](investigai/agents/single_researcher.py), o modelo escolhe a cada turno entre `buscar`,
+`abrir_pagina` e `encerrar`. Os dois usam a mesma leitura, o mesmo julgamento de página e a mesma decisão de
+status. O código do agente único limita 4 buscas, 5 páginas lidas, 12 tentativas e 12 turnos, só abre URL vinda
+da busca ou da notícia e não aceita `NAO_ENCONTRADA` quando há resultados sem examinar.
+
+Três regras melhoram o agente único:
+
+1. sem achado, ele só encerra depois de 3 consultas diferentes (o código devolve até 3 pedidos de encerramento);
+2. para leis, a primeira busca é feita pelo código, restrita aos sites de legislação;
+3. cada resultado da busca traz um resumo, para escolher qual página abrir.
+
+Medição em `dev` (10 casos, 3 rodadas cada, 13/12/2026, `gpt-4o-mini`, web real, sem cache):
+
+| Versão | Status correto | Por rodada | Referência certa / errada | Chamadas | Tokens de entrada | Tempo |
+|---|---|---|---|---|---|---|
+| Workflow | 21/30 | 7, 7, 7 | 12 / 0 | 79 | 144.892 | 367 s |
+| Agente único, antes | 15/30 | 4, 5, 6 | 5 / 1 | 185 | 207.090 | 337 s |
+| + regra 1 | 11/30 | 3, 4, 4 | 5 / 0 | 289 | 410.893 | 567 s |
+| + regras 1 e 2 | 19/30 | 6, 7, 6 | 10 / 1 | 209 | 292.851 | 448 s |
+| + regras 1, 2 e 3 (versão atual) | 20/30 | 5, 7, 8 | 11 / 1 | 251 | 458.390 | 487 s |
+| + regras 2 e 3, sem a 1 | 14/30 | 5, 5, 4 | 6 / 0 | 153 | 220.741 | 383 s |
+
+Nenhuma versão marcou `ENCONTRADA` onde não devia. A regra 1 sozinha piorou o resultado, mas tirá-la do conjunto
+também piora. A diferença entre 19 e 20 está dentro da variação entre rodadas, então o ganho da regra 3 não está
+demonstrado, e ela aumenta os tokens. As versões foram medidas em momentos diferentes, sem cache das respostas da
+web. A referência errada é um decreto sobre outro tratado aceito como a Declaração Universal, um erro do julgamento
+de página, que é comum às duas arquiteturas. Os casos usados para ajustar são os mesmos da medição; o `holdout`
+não foi rodado.
+
 ## Arquitetura e dados
 
 Os [contratos](investigai/contracts.py) definem a saída tipada do extrator (`ExtractionBatch`) e a entrada e saída do agente de fontes (`SourceResearchRequest` e `SourceResearchResult`). O [adaptador OpenAI](investigai/agents/openai_extractor.py) usa JSON Schema estrito para a extração. O código valida que fonte, afirmação e trecho aparecem literalmente no texto antes de entregar o JSON.
@@ -98,6 +133,7 @@ python3 -m unittest discover -s tests -v
 python3 -m evals.run --validate
 python3 -m evals.run --split dev --limit 3
 python3 -m evals.run_sources   # agente de fontes, web real (--split holdout para a medição final)
+python3 -m evals.run_sources --arch unico
 ```
 
 Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.md) contém 40 notícias sintéticas: 10 para desenvolvimento e 30 reservadas. Seu gabarito mede apenas a extração de fonte e afirmação, não a veracidade. O último comando faz chamadas à API; reserve o split `holdout` para a avaliação final, depois de fixar as regras e o prompt.

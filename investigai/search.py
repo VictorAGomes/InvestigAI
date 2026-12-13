@@ -19,6 +19,7 @@ class SearchError(RuntimeError):
 class SearchHit:
     url: str
     title: str
+    snippet: str = ""  # resumo dado pela busca; ajuda a escolher a página, nunca serve de evidência
 
 
 class TavilySearch:
@@ -46,6 +47,6 @@ class TavilySearch:
             raise SearchError("Não foi possível acessar a busca.") from exc
         except (ValueError, KeyError, TypeError) as exc:
             raise SearchError("A busca devolveu uma resposta ilegível.") from exc
-        return [SearchHit(str(item["url"]), str(item.get("title") or ""))
+        return [SearchHit(str(item["url"]), str(item.get("title") or ""), str(item.get("content") or ""))
                 for item in results
                 if isinstance(item, dict) and str(item.get("url", "")).startswith(("http://", "https://"))]
