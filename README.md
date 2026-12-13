@@ -70,7 +70,6 @@ A busca usa a [Tavily](https://docs.tavily.com/documentation/keyless). Sem `TAVI
 limite baixo (responde HTTP 429 quando estoura); para avaliar ou demonstrar, use uma chave no `.env`.
 O agente envia à OpenAI e à Tavily a afirmação, o nome da fonte e o trecho da notícia.
 
-Resultados de 13/12/2026 (`gpt-4o-mini`, web real, gabarito ainda não revisado pelo grupo):
 
 | Conjunto | Status correto | `ENCONTRADA` indevida | Referência é o documento original |
 |---|---|---|---|
