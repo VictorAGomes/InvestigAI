@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .database import DEFAULT_DB, list_sources, save_extraction
+from .extractor import claims_json, extract
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Relaciona fontes citadas às afirmações de uma notícia.")
+    parser.add_argument("command", nargs="?", choices=["extrair", "fontes"], default="extrair")
+    parser.add_argument("--file", type=Path, help="Arquivo UTF-8 com a notícia; sem ele, usa stdin.")
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB, help="Caminho da base SQLite.")
+    parser.add_argument("--no-save", action="store_true", help="Não grava a extração na base.")
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == "fontes":
+            result: object = {"fontes": list_sources(args.db)}
+        else:
+            text = args.file.read_text(encoding="utf-8") if args.file else sys.stdin.read()
+            extraction = extract(text)
+            if not args.no_save:
+                save_extraction(text, extraction, args.db)
+            result = claims_json(text, extraction)
+    except (OSError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

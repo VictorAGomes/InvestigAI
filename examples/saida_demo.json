@@ -1,0 +1,27 @@
+{
+  "documento_id": "144dfe884bba814e47f1a225be1083391e5596cb659d8c9268c1216a93b276e4",
+  "afirmacoes": [
+    {
+      "id": "931a3f4a6407deb57ff492b26e8ad78301dc497268968995ebe40890b2d69342",
+      "fonte": {
+        "id": "74208ae34d24580fd02b48d99a193301d0b73b4fbabc33b0ccc3f832ae594e5c",
+        "nome": "levantamento de 2024 do IBGE",
+        "tipo": "documento",
+        "url_citada": null
+      },
+      "afirmacao": "20% da população é pobre",
+      "trecho": "Segundo o levantamento de 2024 do IBGE, 20% da população é pobre."
+    },
+    {
+      "id": "4c4d1507bbdd5db676d4cf9af88a3a4b7f56ea29cf61ca13be4274cdb37f0ebf",
+      "fonte": {
+        "id": "0f0ad101ee6f27cf424c5bad82118a2f8cccee1b67956556e2d54a7692dd7b57",
+        "nome": "relatório de 2023 da Defesa Civil",
+        "tipo": "documento",
+        "url_citada": null
+      },
+      "afirmacao": "a ponte central foi interditada em maio",
+      "trecho": "De acordo com o relatório de 2023 da Defesa Civil, a ponte central foi interditada em maio."
+    }
+  ]
+}
