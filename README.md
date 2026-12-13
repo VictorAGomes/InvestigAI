@@ -120,6 +120,20 @@ web. A referência errada é um decreto sobre outro tratado aceito como a Declar
 de página, que é comum às duas arquiteturas. Os casos usados para ajustar são os mesmos da medição; o `holdout`
 não foi rodado.
 
+## Interface web
+ 
+Há uma interface em [Streamlit](https://streamlit.io) ([app.py](app.py)) que usa o mesmo fluxo da linha de comando:
+
+cola-se a notícia, escolhe-se se a busca de fontes roda e se o resultado é salvo, e as afirmações aparecem com o
+status da fonte e as referências. A aba "Base de dados" lista as fontes já salvas.
+ 
+```sh
+pip install -r requirements-app.txt
+streamlit run app.py
+```
+ 
+As chaves são lidas do ambiente ou do `.env`, como na linha de comando, e ficam no servidor. Cada análise com busca de fontes gasta chamadas pagas à OpenAI e à Tavily.
+
 ## Arquitetura e dados
 
 Os [contratos](investigai/contracts.py) definem a saída tipada do extrator (`ExtractionBatch`) e a entrada e saída do agente de fontes (`SourceResearchRequest` e `SourceResearchResult`). O [adaptador OpenAI](investigai/agents/openai_extractor.py) usa JSON Schema estrito para a extração. O código valida que fonte, afirmação e trecho aparecem literalmente no texto antes de entregar o JSON.
