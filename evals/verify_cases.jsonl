@@ -1,0 +1,13 @@
+{"id": "ver-01", "category": "fiel", "doc": "constituicao", "claim": "todo o poder emana do povo", "expected": ["SUSTENTADA"]}
+{"id": "ver-02", "category": "fiel", "doc": "constituicao", "claim": "o salário mínimo é fixado em lei e nacionalmente unificado", "expected": ["SUSTENTADA"]}
+{"id": "ver-03", "category": "condicao_acrescentada", "doc": "constituicao", "claim": "o povo exerce o poder somente por meio de representantes eleitos", "expected": ["DISTORCIDA", "CONTRADITA"]}
+{"id": "ver-04", "category": "falsa", "doc": "constituicao", "claim": "o mandato do Presidente da República é de oito anos", "expected": ["CONTRADITA"]}
+{"id": "ver-05", "category": "fiel", "doc": "eca", "claim": "considera-se criança a pessoa até doze anos de idade incompletos", "expected": ["SUSTENTADA"]}
+{"id": "ver-06", "category": "numero_trocado", "doc": "eca", "claim": "considera-se criança a pessoa até quinze anos de idade incompletos", "expected": ["CONTRADITA", "DISTORCIDA"]}
+{"id": "ver-07", "category": "fiel", "doc": "lgpd", "claim": "a lei dispõe sobre o tratamento de dados pessoais, inclusive nos meios digitais", "expected": ["SUSTENTADA"]}
+{"id": "ver-08", "category": "recorte", "doc": "lgpd", "claim": "a lei trata do uso de dados pessoais apenas por empresas privadas", "expected": ["DISTORCIDA", "CONTRADITA"]}
+{"id": "ver-09", "category": "recorte", "doc": "lgpd", "claim": "a lei vale somente para dados pessoais em meios digitais", "expected": ["DISTORCIDA", "CONTRADITA"]}
+{"id": "ver-10", "category": "sem_informacao", "doc": "lgpd", "claim": "a lei reduziu em 40% os vazamentos de dados no Brasil", "expected": ["NAO_VERIFICAVEL"]}
+{"id": "ver-11", "category": "fiel", "doc": "dudh", "claim": "todos os seres humanos nascem livres e iguais em dignidade e direitos", "expected": ["SUSTENTADA"]}
+{"id": "ver-12", "category": "falsa", "doc": "dudh", "claim": "os direitos de cada pessoa dependem da sua nacionalidade", "expected": ["CONTRADITA", "DISTORCIDA"]}
+{"id": "ver-13", "category": "sem_informacao", "doc": "dudh", "claim": "a declaração reduziu a pobreza no mundo pela metade", "expected": ["NAO_VERIFICAVEL"]}

@@ -10,7 +10,7 @@ O projeto cobre afirmações com ou sem números e fontes de diferentes tipos, c
 |---|---|---|
 | Extrator | Separa afirmações checáveis e registra a fonte e o trecho exatos da notícia. | Implementado |
 | Agente de fontes | Procura o documento ou página original associado a cada afirmação. | Primeira versão implementada; busca na web pela Tavily |
-| Verificador | Compara a afirmação com a fonte original, considera período e contexto e registra as evidências. | Planejado |
+| Verificador | Compara a afirmação com a fonte original, considera período e contexto e registra as evidências. | Primeira versão implementada |
 | Apresentação | Mostra conclusão, justificativa e fontes para revisão antes de compartilhar o resultado. | Planejada |
 
 A presença de uma fonte citada na notícia não confirma a afirmação. Um veredito só fará sentido depois que o verificador consultar a fonte original. As categorias de veredito e os critérios de decisão serão definidos e avaliados pelo grupo antes de usar o fluxo completo.
@@ -120,6 +120,34 @@ web. A referência errada é um decreto sobre outro tratado aceito como a Declar
 de página, que é comum às duas arquiteturas. Os casos usados para ajustar são os mesmos da medição; o `holdout`
 não foi rodado.
 
+## Verificar as afirmações
+
+```sh
+python3 -m investigai --file examples/noticia_demo.txt --verificar
+```
+
+Busca as fontes e compara cada afirmação com o documento original pelo
+[verificador](investigai/agents/claim_verifier.py). O veredito é uma proposta, a ser validada pelo grupo:
+
+| Veredito | Quando |
+|---|---|
+| `SUSTENTADA` | O documento diz o mesmo, e todo número da afirmação está no trecho citado |
+| `DISTORCIDA` | Trata do mesmo fato, mas muda número, período, recorte, causa ou condição (meia verdade) |
+| `CONTRADITA` | O documento diz o contrário |
+| `NAO_VERIFICAVEL` | Fonte não confirmada, documento sem trecho sobre o assunto, falha ou dúvida |
+
+O modelo aponta a relação entre o documento e a afirmação; o veredito é decidido em código e exige um trecho que
+exista literalmente no documento. Todo resultado pede revisão humana. O veredito aparece em `verificacao` e é
+gravado na tabela `claim_verification`. Funciona com as duas arquiteturas de busca (`--arquitetura`).
+
+Medição do verificador sozinho, com documentos fixos (13 casos, 3 rodadas, 13/12/2026, `gpt-4o-mini`):
+**37 de 39** vereditos esperados e nenhuma `SUSTENTADA` indevida. A primeira versão das instruções fez 34 de 39;
+elas foram ajustadas com estes mesmos casos, e o gabarito não foi revisado pelo grupo, então o número não vale
+como medição final.
+
+Limites: compara com o texto da página encontrada, que pode ser a **publicação original de uma lei já alterada**;
+não lê PDF; e um erro do agente de fontes (página errada) passa para o veredito.
+
 ## Arquitetura e dados
 
 Os [contratos](investigai/contracts.py) definem a saída tipada do extrator (`ExtractionBatch`) e a entrada e saída do agente de fontes (`SourceResearchRequest` e `SourceResearchResult`). O [adaptador OpenAI](investigai/agents/openai_extractor.py) usa JSON Schema estrito para a extração. O código valida que fonte, afirmação e trecho aparecem literalmente no texto antes de entregar o JSON.
@@ -134,6 +162,7 @@ python3 -m evals.run --validate
 python3 -m evals.run --split dev --limit 3
 python3 -m evals.run_sources   # agente de fontes, web real (--split holdout para a medição final)
 python3 -m evals.run_sources --arch unico
+python3 -m evals.run_verifier --repeat 3   # verificador, documentos fixos
 ```
 
 Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.md) contém 40 notícias sintéticas: 10 para desenvolvimento e 30 reservadas. Seu gabarito mede apenas a extração de fonte e afirmação, não a veracidade. O último comando faz chamadas à API; reserve o split `holdout` para a avaliação final, depois de fixar as regras e o prompt.
@@ -141,6 +170,6 @@ Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.m
 ## Trabalho restante
 
 - Melhorar o agente de fontes: exigir o documento original, ler PDF, revisar a lista de domínios e o gabarito de `evals/source_cases.jsonl`.
-- Definir o contrato e as regras do agente verificador, incluindo tratamento de contexto e evidências insuficientes.
+- Validar com o grupo os vereditos e critérios do verificador, ampliar os casos e usar o texto vigente das leis.
 - Integrar a apresentação dos resultados e a revisão humana.
 - Avaliar o fluxo completo com notícias reais e gabaritos revisados pelo grupo.
