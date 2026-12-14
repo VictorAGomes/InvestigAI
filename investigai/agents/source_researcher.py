@@ -132,6 +132,7 @@ class ResearchTrace:
     queries: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
+    agent_steps: list[dict[str, str | int]] = field(default_factory=list)
     llm_calls: int = 0
     tokens_in: int = 0
     tokens_out: int = 0

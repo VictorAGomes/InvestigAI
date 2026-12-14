@@ -130,3 +130,28 @@ class SourceResearchAgent(Protocol):
     """Implemente apenas este método para conectar o agente de fontes."""
 
     def research(self, request: SourceResearchRequest) -> SourceResearchResult: ...
+
+
+Verdict = Literal["SUSTENTADA", "DISTORCIDA", "CONTRADITA", "NAO_VERIFICAVEL"]
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationResult:
+    """Comparação de uma afirmação com o documento original. Sempre passa por revisão humana."""
+
+    attribution_id: str
+    verdict: Verdict
+    evidence_url: str | None = None
+    excerpt: str | None = None
+    differences: tuple[str, ...] = ()
+    note: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.verdict not in {"SUSTENTADA", "DISTORCIDA", "CONTRADITA", "NAO_VERIFICAVEL"}:
+            raise ValueError("Veredito inválido.")
+        if self.verdict != "NAO_VERIFICAVEL" and not (self.evidence_url and self.excerpt):
+            raise ValueError("Um veredito exige a URL e o trecho do documento.")
+
+
+class ClaimVerificationAgent(Protocol):
+    def verify(self, request: SourceResearchRequest, research: SourceResearchResult) -> VerificationResult: ...
