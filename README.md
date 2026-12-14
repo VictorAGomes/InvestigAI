@@ -166,18 +166,20 @@ Limites: compara com o texto da página encontrada, que pode ser a **publicaçã
 não lê PDF; e um erro do agente de fontes (página errada) passa para o veredito.
 
 ## Interface web
-
-A interface em [Streamlit](https://streamlit.io) ([app.py](app.py)) recebe uma notícia ou carrega o exemplo.
-Permite escolher a arquitetura da pesquisa, comparar as afirmações com as fontes, salvar na base SQLite e baixar
-o resultado em JSON. A aba "Base de dados" lista as fontes já salvas.
-
+ 
+A interface em [Streamlit](https://streamlit.io) ([app.py](app.py)) tem uma página para cada arquitetura de
+pesquisa de fontes, com workflow, agente único e multiagente, todas utilizando o mesmo fluxo da linha de comando. Cada página explica como a arquitetura decide os passos e mostra, para cada afirmação, o status da fonte, as referências, o veredito proposto, opcional, e o **rastro da pesquisa**: consultas, passos de cada papel no multiagente, páginas examinadas, chamadas ao modelo, tokens e tempo. O resultado de cada arquitetura fica na sessão, e a página "Comparação" mostra as três lado a lado para a mesma notícia. A página "Base de dados" lista as fontes salvas.
+ 
 ```sh
 pip install -r requirements.txt
 streamlit run app.py
 ```
+ 
+A opção "Salvar na base SQLite" vem desligada, a base guarda uma pesquisa por afirmação e não registra a
+arquitetura, então rodar a mesma notícia em duas arquiteturas com a opção ligada faz a última substituir a
+anterior. Os números da tela vêm de uma rodada e variam entre rodadas; a medição comparativa está em
+`evals.run_sources --arch all`. As chaves são lidas do ambiente ou do `.env`, como na linha de comando, e ficam no servidor. A busca e a verificação fazem chamadas à OpenAI e à Tavily.
 
-As chaves são lidas do ambiente ou do `.env`, como na linha de comando, e ficam no servidor. A busca e a
-verificação fazem chamadas à OpenAI e à Tavily.
 
 ## Arquitetura e dados
 
