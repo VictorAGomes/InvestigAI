@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+from .agents.claim_verifier import ClaimVerifier
+from .agents.multi_researcher import MultiSourceAgent
 from .agents.single_researcher import SingleSourceAgent
 from .agents.source_researcher import SourceAgent
 from .database import DEFAULT_DB, list_sources, save_extraction
@@ -20,9 +22,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-save", action="store_true", help="Não grava a extração na base.")
     parser.add_argument("--buscar-fontes", action="store_true",
                         help="Depois de extrair, procura o documento original de cada fonte na web.")
-    parser.add_argument("--arquitetura", choices=["workflow", "unico"], default="workflow",
+    parser.add_argument("--arquitetura", choices=["workflow", "unico", "multiagente"], default="workflow",
                         help="Como o agente de fontes decide os passos (com --buscar-fontes).")
+    parser.add_argument("--verificar", action="store_true",
+                        help="Busca as fontes e compara cada afirmação com o documento original.")
     args = parser.parse_args(argv)
+    args.buscar_fontes = args.buscar_fontes or args.verificar
 
     try:
         if args.command == "fontes":
@@ -30,8 +35,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             text = args.file.read_text(encoding="utf-8") if args.file else sys.stdin.read()
             if args.buscar_fontes:
-                agent = SingleSourceAgent() if args.arquitetura == "unico" else SourceAgent()
-                result = process_news(text, source_agent=agent, db_path=args.db,
+                agents = {"workflow": SourceAgent, "unico": SingleSourceAgent,
+                          "multiagente": MultiSourceAgent}
+                agent = agents[args.arquitetura]()
+                result = process_news(text, source_agent=agent,
+                                      verifier=ClaimVerifier() if args.verificar else None, db_path=args.db,
                                       persist=not args.no_save)
             else:
                 extraction = extract(text)

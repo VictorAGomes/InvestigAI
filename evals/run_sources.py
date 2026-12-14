@@ -1,6 +1,6 @@
 """Avalia o agente de fontes na web real.
 
-    python -m evals.run_sources [--arch workflow|unico|all] [--repeat 3] [--case src-01] [--report data/relatorio-fontes.json]
+    python -m evals.run_sources [--arch workflow|unico|multiagente|all] [--repeat 3] [--case src-01]
 
 O gabarito diz só se o documento original deveria ser localizado. A web muda: registre a data do resultado.
 """
@@ -13,12 +13,14 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from investigai.agents.multi_researcher import MultiSourceAgent
 from investigai.agents.single_researcher import SingleSourceAgent
 from investigai.agents.source_researcher import SourceAgent
 from investigai.contracts import SourceResearchRequest
 
 CASES_PATH = Path(__file__).with_name("source_cases.jsonl")
-ARCHITECTURES = {"workflow": SourceAgent, "unico": SingleSourceAgent}
+ARCHITECTURES = {"workflow": SourceAgent, "unico": SingleSourceAgent,
+                 "multiagente": MultiSourceAgent}
 STATUSES = {"ENCONTRADA", "NAO_ENCONTRADA", "INCONCLUSIVA"}
 FIELDS = {"id", "split", "category", "source_name", "source_type", "claim", "expected", "reference"}
 

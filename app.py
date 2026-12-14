@@ -7,13 +7,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import sys
-
 import streamlit as st
 
-from investigai import SourceAgent, process_news
-
-from investigai import SourceAgent, process_news
+from investigai import ClaimVerifier, MultiSourceAgent, SingleSourceAgent, SourceAgent, process_news
 from investigai.database import DEFAULT_DB, list_sources
 from investigai.extractor import MAX_TEXT_LENGTH
 
@@ -51,11 +47,16 @@ def carregar_exemplo() -> None:
     st.session_state["texto"] = EXEMPLO.read_text(encoding="utf-8")
 
 
-def analisar(texto: str, buscar_fontes: bool, salvar: bool, db_path: str) -> dict[str, Any] | None:
+def analisar(texto: str, buscar_fontes: bool, verificar: bool, arquitetura: str,
+            salvar: bool, db_path: str) -> dict[str, Any] | None:
     """Executa o mesmo fluxo de `python -m investigai`; devolve None se houver erro."""
     try:
-        agente = SourceAgent() if buscar_fontes else None
-        return process_news(texto, source_agent=agente, db_path=db_path, persist=salvar)
+        agents = {"workflow": SourceAgent, "unico": SingleSourceAgent,
+                  "multiagente": MultiSourceAgent}
+        agente = agents[arquitetura]() if buscar_fontes else None
+        return process_news(texto, source_agent=agente,
+                            verifier=ClaimVerifier() if verificar else None,
+                            db_path=db_path, persist=salvar)
     except (OSError, ValueError) as exc:
         st.error(f"Não foi possível concluir a análise: {exc}")
         return None
@@ -88,13 +89,27 @@ def mostrar_atribuicao(item: dict[str, Any]) -> None:
             st.markdown(f"- {_link(ref['title'], ref['url'])} ({_md(urlsplit(ref['url']).netloc)})")
             if ref.get("excerpt"):
                 st.caption(f"Trecho encontrado na página: {_md(ref['excerpt'])}")
+        verificacao = item.get("verificacao")
+        if verificacao:
+            st.markdown(f"**Veredito proposto:** {_md(verificacao['veredito'])}")
+            if verificacao["observacao"]:
+                st.write(_md(verificacao["observacao"]))
+            if verificacao["url"]:
+                st.markdown(f"**Evidência:** {_link('Documento consultado', verificacao['url'])}")
+            if verificacao["trecho"]:
+                st.caption(f"Trecho do documento: {_md(verificacao['trecho'])}")
+            if verificacao["diferencas"]:
+                st.caption("Diferenças: " + ", ".join(map(_md, verificacao["diferencas"])))
 
 
 def mostrar_resultado(resultado: dict[str, Any]) -> None:
     if not resultado["fontes"]:
         st.info("Nenhuma afirmação atribuída a uma fonte explícita foi encontrada neste texto.")
         return
-    st.caption(AVISO)
+    if any(item.get("verificacao") for _, item in atribuicoes(resultado)):
+        st.caption("Os vereditos são propostas automáticas e precisam de revisão humana.")
+    else:
+        st.caption(AVISO)
     mostrar_resumo(resultado)
     for fonte in resultado["fontes"]:
         st.subheader(fonte["nome"], divider="gray")
@@ -140,6 +155,9 @@ def main() -> None:
         buscar_fontes = st.checkbox("Buscar fontes originais na web", value=True,
                                     help="Mais lento: abre páginas e consulta a OpenAI e a Tavily "
                                          "para cada afirmação. Sem isso, só extrai as afirmações.")
+        arquitetura = st.selectbox("Arquitetura da pesquisa", ["workflow", "unico", "multiagente"],
+                                    disabled=not buscar_fontes)
+        verificar = st.checkbox("Comparar afirmações com as fontes", disabled=not buscar_fontes)
         salvar = st.checkbox("Salvar na base SQLite", value=True)
         db_path = st.text_input("Arquivo da base", value=str(DEFAULT_DB), disabled=not salvar)
         st.caption("A notícia, o nome da fonte e a afirmação são enviados à OpenAI e, "
@@ -156,7 +174,9 @@ def main() -> None:
 
         if executar:
             with st.spinner("Analisando. Com a busca de fontes ligada, pode levar alguns minutos."):
-                st.session_state["resultado"] = analisar(texto, buscar_fontes, salvar, db_path)
+                st.session_state["resultado"] = analisar(
+                    texto, buscar_fontes, buscar_fontes and verificar, arquitetura, salvar, db_path,
+                )
 
         if st.session_state.get("resultado"):
             mostrar_resultado(st.session_state["resultado"])

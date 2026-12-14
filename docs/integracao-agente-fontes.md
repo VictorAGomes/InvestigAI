@@ -80,8 +80,12 @@ SourceResearchResult(
 
 O teste [test_pipeline.py](../tests/test_pipeline.py) traz um agente simulado executável. Para testar sem chave de API, passe também um `extraction_agent` simulado e `persist=False`.
 
+## Contrato do verificador
+
+`ClaimVerificationAgent.verify(request, research) -> VerificationResult` é opcional em `process_news(..., verifier=...)` e exige um `source_agent`. Recebe o mesmo `SourceResearchRequest` e o resultado da pesquisa, e devolve um veredito (`SUSTENTADA`, `DISTORCIDA`, `CONTRADITA` ou `NAO_VERIFICAVEL`) com URL e trecho do documento; fora `NAO_VERIFICAVEL`, os dois são obrigatórios. A saída do pipeline ganha a chave `verificacao` somente quando há verificador; sem ele, o formato não muda. O veredito é gravado em `claim_verification`, é apagado quando a fonte é pesquisada de novo e pode ser lido por `load_verification(attribution_id, db_path)`.
+
 ## Persistência e falhas
 
 Com `persist=True`, a extração é salva antes da pesquisa. Cada retorno do agente de fontes atualiza `source_research` e substitui seus candidatos em `source_candidates`, sem duplicar registros ao reprocessar a notícia. Outra etapa pode ler o resultado por `load_source_research(attribution_id, db_path)`. Se o agente lançar uma exceção ou devolver outro ID, a execução para; atribuições já extraídas podem permanecer salvas. Com `persist=False`, nenhuma base é criada.
 
-Uma etapa futura de verificação poderá consumir `attribution_id`, `claim` e as referências candidatas. Ela deverá consultar a fonte original e produzir evidência própria antes de declarar um veredito.
+O [verificador](../investigai/agents/claim_verifier.py) consulta a fonte original e produz a própria evidência antes de declarar um veredito, que sempre pede revisão humana.

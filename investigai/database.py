@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from .contracts import SourceCandidate, SourceResearchRequest, SourceResearchResult
+from .contracts import SourceCandidate, SourceResearchRequest, SourceResearchResult, VerificationResult
 from .identity import attribution_id, document_id, source_id
 
 DEFAULT_DB = Path("data/investigai.sqlite3")
@@ -58,6 +59,17 @@ def connect(path: str | Path = DEFAULT_DB) -> sqlite3.Connection:
         );
         CREATE INDEX IF NOT EXISTS idx_source_candidates_research
             ON source_candidates(attribution_row_id);
+        CREATE TABLE IF NOT EXISTS claim_verification (
+            attribution_row_id INTEGER PRIMARY KEY REFERENCES attributions(id) ON DELETE CASCADE,
+            attribution_id TEXT NOT NULL UNIQUE,
+            verdict TEXT NOT NULL CHECK(verdict IN
+                ('SUSTENTADA', 'DISTORCIDA', 'CONTRADITA', 'NAO_VERIFICAVEL')),
+            evidence_url TEXT,
+            excerpt TEXT,
+            differences TEXT NOT NULL,
+            note TEXT,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
     """)
     return connection
 
@@ -125,6 +137,8 @@ def save_source_research(
                 updated_at = CURRENT_TIMESTAMP
         """, (row_id, request.attribution_id, result.status, result.note))
         connection.execute("DELETE FROM source_candidates WHERE attribution_row_id = ?", (row_id,))
+        # um veredito feito sobre a pesquisa anterior deixa de valer
+        connection.execute("DELETE FROM claim_verification WHERE attribution_row_id = ?", (row_id,))
         connection.executemany("""
             INSERT INTO source_candidates(attribution_row_id, url, title, excerpt)
             VALUES (?, ?, ?, ?)
@@ -132,6 +146,40 @@ def save_source_research(
             (row_id, candidate.url, candidate.title, candidate.excerpt)
             for candidate in result.candidates
         ])
+
+
+def save_verification(
+    request: SourceResearchRequest,
+    result: VerificationResult,
+    path: str | Path = DEFAULT_DB,
+) -> None:
+    """Salva o veredito de uma atribuição já persistida."""
+    if result.attribution_id != request.attribution_id:
+        raise ValueError("O veredito não corresponde à atribuição.")
+    with closing(connect(path)) as connection, connection:
+        row = connection.execute("""
+            SELECT id FROM attributions
+            WHERE document_id = ? AND source_id = ? AND claim = ? AND quote = ?
+        """, (request.document_id, request.source_id, request.claim, request.quote)).fetchone()
+        if row is None:
+            raise ValueError("Salve a extração antes da verificação.")
+        connection.execute("""
+            INSERT OR REPLACE INTO claim_verification
+                (attribution_row_id, attribution_id, verdict, evidence_url, excerpt, differences, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (row[0], result.attribution_id, result.verdict, result.evidence_url, result.excerpt,
+              json.dumps(result.differences), result.note))
+
+
+def load_verification(attribution: str, path: str | Path = DEFAULT_DB) -> VerificationResult | None:
+    with closing(connect(path)) as connection:
+        row = connection.execute("""
+            SELECT verdict, evidence_url, excerpt, differences, note
+            FROM claim_verification WHERE attribution_id = ?
+        """, (attribution,)).fetchone()
+    if row is None:
+        return None
+    return VerificationResult(attribution, row[0], row[1], row[2], tuple(json.loads(row[3])), row[4])
 
 
 def load_source_research(

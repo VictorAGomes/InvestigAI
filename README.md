@@ -10,10 +10,10 @@ O projeto cobre afirmações com ou sem números e fontes de diferentes tipos, c
 |---|---|---|
 | Extrator | Separa afirmações checáveis e registra a fonte e o trecho exatos da notícia. | Implementado |
 | Agente de fontes | Procura o documento ou página original associado a cada afirmação. | Primeira versão implementada; busca na web pela Tavily |
-| Verificador | Compara a afirmação com a fonte original, considera período e contexto e registra as evidências. | Planejado |
-| Apresentação | Mostra conclusão, justificativa e fontes para revisão antes de compartilhar o resultado. | Planejada |
+| Verificador | Compara a afirmação com a fonte original, considera período e contexto e registra as evidências. | Primeira versão implementada |
+| Apresentação | Mostra afirmações, referências e vereditos propostos para revisão humana. | Primeira versão web implementada |
 
-A presença de uma fonte citada na notícia não confirma a afirmação. Um veredito só fará sentido depois que o verificador consultar a fonte original. As categorias de veredito e os critérios de decisão serão definidos e avaliados pelo grupo antes de usar o fluxo completo.
+A presença de uma fonte citada na notícia não confirma a afirmação. O verificador compara a alegação com o documento encontrado; os critérios de decisão e os resultados precisam de validação pelo grupo e revisão humana.
 
 ## O que funciona hoje
 
@@ -41,7 +41,7 @@ O [exemplo completo de entrada](examples/noticia_demo.txt) e a [saída capturada
 
 O pipeline em [pipeline.py](investigai/pipeline.py) já aceita um agente de fontes opcional e grava relações e referências candidatas em SQLite. Enquanto nenhum agente de fontes for conectado, a pesquisa fica `PENDENTE`. Os contratos e o exemplo de integração estão em [docs/integracao-agente-fontes.md](docs/integracao-agente-fontes.md).
 
-## Executar a etapa atual
+## Executar a extração
 
 Requer Python 3.11+ e uma chave da API OpenAI. Não há dependências Python externas. Defina `OPENAI_API_KEY` no ambiente ou copie [.env.example](.env.example) para `.env` e preencha a chave. O arquivo `.env` é ignorado pelo Git.
 
@@ -84,7 +84,7 @@ Limites conhecidos: não lê PDF nem páginas montadas por JavaScript; Planalto 
 dos organismos internacionais, só ONU, UNICEF e OMS contam como oficiais; uma página inconclusiva ou oficial sem relação
 pode impedir o `NAO_ENCONTRADA`.
 
-### Agente único
+### Arquiteturas de pesquisa
 
 ```sh
 python3 -m investigai --file examples/noticia_demo.txt --buscar-fontes --arquitetura unico
@@ -120,19 +120,64 @@ web. A referência errada é um decreto sobre outro tratado aceito como a Declar
 de página, que é comum às duas arquiteturas. Os casos usados para ajustar são os mesmos da medição; o `holdout`
 não foi rodado.
 
-## Interface web
- 
-Há uma interface em [Streamlit](https://streamlit.io) ([app.py](app.py)) que usa o mesmo fluxo da linha de comando:
+### Multiagente
 
-cola-se a notícia, escolhe-se se a busca de fontes roda e se o resultado é salvo, e as afirmações aparecem com o
-status da fonte e as referências. A aba "Base de dados" lista as fontes já salvas.
- 
+Na opção [multiagente](investigai/agents/multi_researcher.py), dois pesquisadores independentes recebem a mesma
+atribuição: um busca a publicação da instituição e outro busca o documento citado por título, ano ou número.
+Cada um propõe uma consulta com saída estruturada e usa a busca web. O coordenador reúne as URLs, prioriza as
+oficiais e as encontradas pelos dois; um revisor avalia as páginas com o mesmo julgamento e as mesmas regras de
+status do workflow. Falha de um pesquisador não impede o outro. O contrato de entrada e saída é idêntico nas
+três opções, e o rastro registra as consultas e ações de cada papel.
+
 ```sh
-pip install -r requirements-app.txt
+python3 -m investigai --file examples/noticia_demo.txt --buscar-fontes --arquitetura multiagente
+python3 -m investigai --file examples/noticia_demo.txt --verificar --arquitetura multiagente
+```
+
+A opção multiagente faz ao menos duas chamadas ao modelo para planejar as buscas quando a URL citada não resolve
+o caso. Ainda não há uma medição comparativa dela com as outras arquiteturas.
+
+## Verificar as afirmações
+
+```sh
+python3 -m investigai --file examples/noticia_demo.txt --verificar
+```
+
+Busca as fontes e compara cada afirmação com o documento original pelo
+[verificador](investigai/agents/claim_verifier.py). O veredito é uma proposta, a ser validada pelo grupo:
+
+| Veredito | Quando |
+|---|---|
+| `SUSTENTADA` | O documento diz o mesmo, e todo número da afirmação está no trecho citado |
+| `DISTORCIDA` | Trata do mesmo fato, mas muda número, período, recorte, causa ou condição (meia verdade) |
+| `CONTRADITA` | O documento diz o contrário |
+| `NAO_VERIFICAVEL` | Fonte não confirmada, documento sem trecho sobre o assunto, falha ou dúvida |
+
+O modelo aponta a relação entre o documento e a afirmação; o veredito é decidido em código e exige um trecho que
+exista literalmente no documento. Todo resultado pede revisão humana. O veredito aparece em `verificacao` e é
+gravado na tabela `claim_verification`. Funciona com as três arquiteturas de busca (`--arquitetura`).
+
+Medição do verificador sozinho, com documentos fixos (13 casos, 3 rodadas, 13/12/2026, `gpt-4o-mini`):
+**37 de 39** vereditos esperados e nenhuma `SUSTENTADA` indevida. A primeira versão das instruções fez 34 de 39;
+elas foram ajustadas com estes mesmos casos, e o gabarito não foi revisado pelo grupo, então o número não vale
+como medição final.
+
+Limites: compara com o texto da página encontrada, que pode ser a **publicação original de uma lei já alterada**;
+não lê PDF; e um erro do agente de fontes (página errada) passa para o veredito.
+
+## Interface web
+
+A interface em [Streamlit](https://streamlit.io) ([app.py](app.py)) recebe uma notícia ou carrega o exemplo.
+Permite escolher a arquitetura da pesquisa, comparar as afirmações com as fontes, salvar na base SQLite e baixar
+o resultado em JSON. A aba "Base de dados" lista as fontes já salvas.
+
+```sh
+pip install -r requirements.txt
 streamlit run app.py
 ```
- 
-As chaves são lidas do ambiente ou do `.env`, como na linha de comando, e ficam no servidor. Cada análise com busca de fontes gasta chamadas pagas à OpenAI e à Tavily.
+
+As chaves são lidas do ambiente ou do `.env`, como na linha de comando, e ficam no servidor. A busca e a
+verificação fazem chamadas à OpenAI e à Tavily.
 
 ## Arquitetura e dados
 
@@ -148,13 +193,16 @@ python3 -m evals.run --validate
 python3 -m evals.run --split dev --limit 3
 python3 -m evals.run_sources   # agente de fontes, web real (--split holdout para a medição final)
 python3 -m evals.run_sources --arch unico
+python3 -m evals.run_sources --arch multiagente
+python3 -m evals.run_sources --arch all --split dev --repeat 3 --report data/comparacao.json
+python3 -m evals.run_verifier --repeat 3   # verificador, documentos fixos
 ```
 
-Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.md) contém 40 notícias sintéticas: 10 para desenvolvimento e 30 reservadas. Seu gabarito mede apenas a extração de fonte e afirmação, não a veracidade. O último comando faz chamadas à API; reserve o split `holdout` para a avaliação final, depois de fixar as regras e o prompt.
+Os testes unitários não chamam a API. O [corpus de avaliação](evals/README.md) contém 40 notícias sintéticas: 10 para desenvolvimento e 30 reservadas. Seu gabarito mede apenas a extração de fonte e afirmação. Os comandos `run_sources` e `run_verifier` fazem chamadas à API; reserve o split `holdout` da pesquisa de fontes para a avaliação final, depois de fixar as regras e os prompts.
 
 ## Trabalho restante
 
 - Melhorar o agente de fontes: exigir o documento original, ler PDF, revisar a lista de domínios e o gabarito de `evals/source_cases.jsonl`.
-- Definir o contrato e as regras do agente verificador, incluindo tratamento de contexto e evidências insuficientes.
+- Validar com o grupo os vereditos e critérios do verificador, ampliar os casos e usar o texto vigente das leis.
 - Integrar a apresentação dos resultados e a revisão humana.
 - Avaliar o fluxo completo com notícias reais e gabaritos revisados pelo grupo.
